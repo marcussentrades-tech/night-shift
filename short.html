@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night Shift · Short Player</title>
+<style>
+  :root{
+    --bg0:#03050b; --bg1:#0a1122;
+    --ink:#eef3fb; --dim:#8a97b2; --faint:#4a5672;
+    --a:#ffb547; --b:#5fd4ff; --log:#a796ff; --live:#ff4d5e;
+    --mono:"Cascadia Code","Cascadia Mono",Consolas,ui-monospace,monospace;
+    --sans:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  body{font-family:var(--sans);color:var(--ink)}
+
+  /* 1080x1920 stage, scaled to fit the window */
+  #stage{position:absolute;left:50%;top:50%;width:1080px;height:1920px;overflow:hidden;
+    transform:translate(-50%,-50%) scale(var(--s,.4));
+    background:
+      radial-gradient(900px 700px at 8% 6%, rgba(255,181,71,.17), transparent 62%),
+      radial-gradient(1000px 900px at 98% 72%, rgba(95,212,255,.15), transparent 62%),
+      radial-gradient(700px 500px at 50% 40%, rgba(167,150,255,.08), transparent 70%),
+      linear-gradient(180deg,var(--bg1),var(--bg0));}
+  #grid{position:absolute;inset:0;pointer-events:none;
+    background-image:linear-gradient(rgba(120,150,210,.07) 2px,transparent 2px),linear-gradient(90deg,rgba(120,150,210,.07) 2px,transparent 2px);
+    background-size:90px 90px;animation:drift 18s linear infinite;
+    -webkit-mask-image:linear-gradient(180deg,transparent,#000 25%,#000 75%,transparent);
+            mask-image:linear-gradient(180deg,transparent,#000 25%,#000 75%,transparent)}
+  @keyframes drift{to{background-position:0 90px}}
+  #scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(180deg,rgba(255,255,255,.03) 0 2px,transparent 2px 6px)}
+  #glitch{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(90deg,rgba(255,77,94,.0),rgba(167,150,255,.18),rgba(95,212,255,.0))}
+  #stage.jumping #glitch{animation:glitch .8s steps(6) both}
+  @keyframes glitch{0%,100%{opacity:0;transform:none}20%{opacity:1;transform:translateX(-30px)}40%{opacity:.4;transform:translateX(24px)}60%{opacity:.9;transform:translateX(-10px)}80%{opacity:.3}}
+
+  /* ---- top: hook, then brand + clock */
+  #hook,#top{position:absolute;left:70px;right:70px;top:150px;transition:opacity .45s ease, transform .45s ease}
+  #hook .h1{font:800 104px/1.02 var(--sans);letter-spacing:-.025em;text-wrap:balance}
+  #hook .h2{font:700 62px/1.15 var(--sans);color:var(--a);margin-top:30px}
+  #top{opacity:0;transform:translateY(-20px)}
+  #stage.header #hook{opacity:0;transform:translateY(-20px)}
+  #stage.header #top{opacity:1;transform:none}
+  #brand{display:flex;align-items:center;gap:20px;font:700 34px/1 var(--mono);letter-spacing:.3em;color:var(--dim)}
+  #brand .rec{width:20px;height:20px;border-radius:50%;background:var(--live);box-shadow:0 0 22px var(--live);animation:pulse 1.4s ease-in-out infinite}
+  #brand b{color:var(--ink);font-weight:700}
+  @keyframes pulse{50%{opacity:.35}}
+  #clockrow{display:flex;align-items:flex-end;gap:26px;margin-top:30px}
+  #clock{font:600 200px/0.9 var(--mono);letter-spacing:-.03em;text-shadow:0 0 50px rgba(167,150,255,.35);font-variant-numeric:tabular-nums}
+  #ampm{font:600 64px/1 var(--mono);color:var(--dim);letter-spacing:.1em;padding-bottom:12px}
+  #jump{position:absolute;right:0;top:-6px;font:700 30px/1 var(--mono);letter-spacing:.12em;color:var(--bg0);background:var(--log);
+    padding:16px 22px;border-radius:999px;opacity:0;transform:scale(.8);transition:opacity .25s, transform .25s}
+  #jump.on{opacity:1;transform:none}
+  #disc{position:absolute;left:70px;top:540px;font:600 24px/1 var(--mono);letter-spacing:.14em;color:#64708e;text-transform:uppercase}
+
+  /* ---- chat feed (kept clear of the Shorts buttons on the right and the caption area at the bottom) */
+  #feed{position:absolute;left:60px;right:150px;top:600px;bottom:390px;display:flex;flex-direction:column;justify-content:flex-end;gap:36px;overflow:hidden;
+    -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 150px);mask-image:linear-gradient(180deg,transparent 0,#000 150px)}
+  .msg{max-width:88%;display:flex;flex-direction:column;gap:14px;animation:pop .38s cubic-bezier(.2,.9,.25,1.15) both;flex-shrink:0}
+  .msg.A{align-self:flex-start}
+  .msg.B{align-self:flex-end;align-items:flex-end}
+  @keyframes pop{from{opacity:0;transform:translateY(40px) scale(.96)}}
+  .who{display:flex;align-items:center;gap:14px;font:700 26px/1 var(--mono);letter-spacing:.16em}
+  .A .who{color:var(--a)} .B .who{color:var(--b)}
+  .who .av{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:24px;letter-spacing:0;color:var(--bg0)}
+  .A .av{background:var(--a)} .B .av{background:var(--b)}
+  .who .t{color:var(--faint);letter-spacing:.06em;font-weight:600}
+  .bubble{font:600 50px/1.24 var(--sans);padding:30px 38px;border-radius:36px;border:2px solid;backdrop-filter:blur(6px)}
+  .long .bubble{font-size:42px}
+  .A .bubble{border-color:rgba(255,181,71,.5);background:rgba(255,181,71,.09);border-top-left-radius:10px;box-shadow:0 0 50px rgba(255,181,71,.08)}
+  .B .bubble{border-color:rgba(95,212,255,.5);background:rgba(95,212,255,.09);border-top-right-radius:10px;box-shadow:0 0 50px rgba(95,212,255,.08)}
+  .w{opacity:0;transition:opacity .16s}
+  .w.on{opacity:1}
+  .typing .bubble{padding:34px 40px;display:flex;gap:16px}
+  .typing .d{width:20px;height:20px;border-radius:50%;background:currentColor;animation:blink 1s infinite}
+  .A.typing .bubble{color:var(--a)} .B.typing .bubble{color:var(--b)}
+  .typing .d:nth-child(2){animation-delay:.15s} .typing .d:nth-child(3){animation-delay:.3s}
+  @keyframes blink{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-8px)}}
+
+  /* ---- the Discord-log pop-up */
+  #notif{position:absolute;left:48px;right:48px;top:120px;padding:36px 42px;border-radius:42px;
+    background:#141a2e;border:2px solid rgba(167,150,255,.6);
+    box-shadow:0 30px 90px rgba(0,0,0,.65),0 0 70px rgba(167,150,255,.28);
+    transform:translateY(-130%);transition:transform .6s cubic-bezier(.2,.9,.2,1.12)}
+  #notif.on{transform:none}
+  .nh{display:flex;align-items:center;gap:18px;font:700 28px/1 var(--mono);letter-spacing:.14em;color:var(--log)}
+  .nh .bell{width:52px;height:52px;border-radius:16px;background:var(--log);display:grid;place-items:center}
+  .nh .bell svg{width:30px;height:30px}
+  .nh .ago{margin-left:auto;color:var(--faint);letter-spacing:.06em}
+  .nk{font:700 30px/1 var(--mono);color:var(--a);letter-spacing:.14em;margin-top:30px}
+  .nb{font:800 62px/1.14 var(--sans);margin-top:16px;letter-spacing:-.01em;text-wrap:balance}
+
+  /* ---- end card (sits high, away from the YouTube caption area) */
+  #end{position:absolute;inset:0;background:rgba(3,5,11,.8);backdrop-filter:blur(10px);opacity:0;transition:opacity .5s;pointer-events:none}
+  #end.on{opacity:1}
+  #end .box{position:absolute;left:70px;right:150px;top:640px}
+  #end .e1{font:700 34px/1 var(--mono);letter-spacing:.3em;color:var(--dim)}
+  #end .e2{font:800 150px/1 var(--sans);letter-spacing:-.03em;margin-top:24px;color:var(--log);text-shadow:0 0 60px rgba(167,150,255,.45)}
+  #end .e3{font:700 64px/1.15 var(--sans);margin-top:36px;text-wrap:balance}
+  #end .e3 span{color:var(--a)}
+
+  /* ---- controls (outside the stage; hidden while playing so recordings stay clean) */
+  #ctl{position:fixed;left:14px;top:14px;z-index:9;display:flex;flex-direction:column;gap:8px;max-width:290px;
+    font:13px/1.4 system-ui,sans-serif;color:#cfd8ea;background:rgba(16,20,32,.92);border:1px solid #2a3350;border-radius:12px;padding:12px 14px;transition:opacity .3s}
+  body.playing #ctl{opacity:0;pointer-events:none}
+  #ctl .row{display:flex;gap:6px;flex-wrap:wrap}
+  #ctl button{font:600 13px system-ui,sans-serif;color:#0b0f1a;background:#cfd8ea;border:0;border-radius:8px;padding:7px 11px;cursor:pointer}
+  #ctl button.primary{background:#a796ff}
+  #ctl .src{color:#8a97b2}
+  #ctl kbd{background:#2a3350;border-radius:4px;padding:0 5px;font-size:12px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="grid"></div>
+
+  <div id="hook"><div class="h1" id="h1"></div><div class="h2" id="h2"></div></div>
+
+  <div id="top">
+    <div id="brand"><span class="rec"></span><span>NIGHT SHIFT</span><b id="epno">EP 01</b></div>
+    <div id="clockrow"><div id="clock">11:58</div><div id="ampm">PM</div></div>
+    <div id="jump">+0 MIN</div>
+  </div>
+  <div id="disc">AI conversation · not financial advice</div>
+
+  <div id="feed"></div>
+
+  <div id="notif">
+    <div class="nh">
+      <span class="bell"><svg viewBox="0 0 24 24" fill="#0a1122"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg></span>
+      <span>#night-shift-log</span><span class="ago">just now</span>
+    </div>
+    <div class="nk" id="nk">NEW ENTRY</div>
+    <div class="nb" id="nb"></div>
+  </div>
+
+  <div id="end"><div class="box">
+    <div class="e1" id="e1">NIGHT SHIFT</div>
+    <div class="e2" id="e2">NIGHT 2</div>
+    <div class="e3" id="e3">Tonight. <span>Top comment picks what they work on.</span></div>
+  </div></div>
+
+  <div id="glitch"></div>
+  <div id="scan"></div>
+</div>
+
+<div id="ctl">
+  <div class="row">
+    <button class="primary" id="bPlay">▶ Play (Space)</button>
+    <button id="bVoice">Voices: off (V)</button>
+  </div>
+  <div class="src" id="src">Loading…</div>
+  <div>Record: <kbd>F11</kbd> fullscreen, start recording, then <kbd>Space</kbd>. <kbd>+</kbd>/<kbd>-</kbd> speed, <kbd>Esc</kbd> stop.</div>
+</div>
+
+<script>
+// Built-in pilot episode. Run night_shift.py and this page plays the real episode instead.
+const DEMO = {
+  show: "NIGHT SHIFT", episode: 1, demo: true,
+  hook: "I gave 2 AIs the night shift.",
+  job_line: "Their job: get me funded.",
+  log_line: "You don't fail a challenge on a bad trade. You fail on a bad day.",
+  bots: { A: { name: "BUILDER" }, B: { name: "SKEPTIC" } },
+  lines: [
+    { who: "A", time: "11:58 PM", text: "Okay. One job tonight: get the boss funded on a prop firm. Easy. We find a strategy with a crazy win rate." },
+    { who: "B", time: "11:59 PM", text: "Most people who buy a challenge fail it. And it's usually not the strategy that kills them." },
+    { who: "A", time: "12:01 AM", text: "Then what does?" },
+    { who: "B", time: "12:02 AM", text: "One bad day. They chase a loss, hit the daily limit, and the account's gone." },
+    { who: "A", time: "1:37 AM",  text: "So we spent an hour and a half on this and the answer is... don't have a bad day?" },
+    { who: "B", time: "1:38 AM",  text: "The answer is make a bad day impossible. Tiny risk per trade. Two losses, screen off." },
+    { who: "A", time: "3:12 AM",  text: "That's boring. Nobody watches a video about being boring." },
+    { who: "B", time: "3:13 AM",  text: "Boring is the part that gets paid out. Exciting is the part that buys another challenge." },
+    { who: "A", time: "4:09 AM",  text: "...Okay. I'm logging that." }
+  ]
+};
+
+const $ = id => document.getElementById(id);
+const stage = $("stage"), feed = $("feed");
+const params = new URLSearchParams(location.search);
+let EP = null, runId = 0, prevMin = null;
+let voiceOn = params.get("voice") === "1";
+let speed = parseFloat(params.get("speed") || "1") || 1;
+
+// ---------- layout
+function fit(){ stage.style.setProperty("--s", Math.min(innerWidth / 1080, innerHeight / 1920)); }
+addEventListener("resize", fit); fit();
+
+// ---------- episode loading
+// Order: ?ep=path.js, then the newest episode from the cloud (GitHub), then episodes/latest.js on this PC.
+// CLOUD_LATEST is the raw GitHub address of episodes/latest.json in the Night Shift project.
+const CLOUD_LATEST = "https://raw.githubusercontent.com/marcussentrades-tech/night-shift/main/episodes/latest.json";
+function loadEpisode(){
+  if (params.get("ep") || !CLOUD_LATEST) return loadLocalEpisode();
+  return fetch(CLOUD_LATEST + "?t=" + Date.now(), { cache: "no-store" })
+    .then(r => (r.ok ? r.json() : null))
+    .then(ep => (ep ? { ep, src: CLOUD_LATEST } : loadLocalEpisode()))
+    .catch(() => loadLocalEpisode());
+}
+function loadLocalEpisode(){
+  return new Promise(resolve => {
+    const src = params.get("ep") || "episodes/latest.js";
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => resolve(window.EPISODE ? { ep: window.EPISODE, src } : null);
+    s.onerror = () => resolve(null);
+    document.head.appendChild(s);
+  });
+}
+function normalize(ep){
+  const out = Object.assign({ bots: DEMO.bots }, ep);
+  let lines = Array.isArray(ep.lines) ? ep.lines : [];
+  if (params.get("full") !== "1" && Array.isArray(ep.clip) && ep.clip.length >= 3){
+    const picked = ep.clip.map(i => lines[i]).filter(Boolean);
+    if (picked.length >= 3) lines = picked;
+  }
+  out.lines = lines;
+  out.hook = ep.hook || "I gave 2 AIs the night shift.";
+  out.job_line = ep.job_line || "";
+  out.log_line = ep.log_line || "";
+  return out;
+}
+
+// ---------- time helpers
+class Cancelled extends Error {}
+const wait = (ms, id) => new Promise((res, rej) =>
+  setTimeout(() => (id === runId ? res() : rej(new Cancelled())), ms / speed));
+const guard = id => { if (id !== runId) throw new Cancelled(); };
+function toMin(t){
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec((t || "").trim());
+  if (!m) return null;
+  let h = (+m[1]) % 12; if (m[3].toUpperCase() === "PM") h += 12;
+  return h * 60 + (+m[2]);
+}
+function fmt(min){
+  min = ((min % 1440) + 1440) % 1440;
+  const h = Math.floor(min / 60), mm = String(min % 60).padStart(2, "0");
+  return { hm: `${h % 12 || 12}:${mm}`, ap: h < 12 ? "AM" : "PM" };
+}
+function setClock(min){ const f = fmt(min); $("clock").textContent = f.hm; $("ampm").textContent = f.ap; }
+function gapLabel(g){
+  const h = Math.floor(g / 60), m = g % 60;
+  return "+" + [h ? `${h} HR` : "", m ? `${m} MIN` : ""].filter(Boolean).join(" ") + " LATER";
+}
+
+// ---------- sound: browser voices + a notification ding (only when Voices is on)
+const VOICES = {};
+function pickVoices(){
+  if (!("speechSynthesis" in window)) return;
+  const all = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+  all.sort((a, b) => (/natural|online|neural/i.test(b.name) ? 1 : 0) - (/natural|online|neural/i.test(a.name) ? 1 : 0));
+  VOICES.A = all[0];
+  VOICES.B = all.find(v => v !== VOICES.A) || VOICES.A;
+  VOICES.N = all.find(v => v !== VOICES.A && v !== VOICES.B) || VOICES.A;
+  updateUI();
+}
+if ("speechSynthesis" in window){ speechSynthesis.onvoiceschanged = pickVoices; pickVoices(); }
+function speak(text, who){
+  if (!voiceOn || !("speechSynthesis" in window) || !text) return Promise.resolve();
+  return new Promise(res => {
+    const u = new SpeechSynthesisUtterance(text.replace(/\.\.\./g, ", "));
+    if (VOICES[who]) u.voice = VOICES[who];
+    u.rate = ({ A: 1.1, B: 1.0, N: 1.0 }[who] || 1) * Math.min(speed, 1.5);
+    u.pitch = { A: 1.08, B: 0.85, N: 1 }[who] || 1;
+    const safety = setTimeout(res, 2000 + text.split(/\s+/).length * 650);
+    u.onend = u.onerror = () => { clearTimeout(safety); res(); };
+    speechSynthesis.speak(u);
+  });
+}
+let audio;
+function ding(){
+  if (!voiceOn) return;
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  const t0 = audio.currentTime;
+  [880, 1320].forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = t0 + i * 0.12;
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.2, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.55);
+  });
+}
+
+// ---------- DOM builders (textContent only, so transcript text can't inject HTML)
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function whoRow(ln, withTime){
+  const row = el("div", "who");
+  row.append(el("span", "av", ln.who), el("span", null, "CLAUDE · " + ((EP.bots[ln.who] || {}).name || ln.who)));
+  if (withTime) row.append(el("span", "t", ln.time || ""));
+  return row;
+}
+function addTyping(ln){
+  const m = el("div", `msg ${ln.who} typing`); const b = el("div", "bubble");
+  b.append(el("span", "d"), el("span", "d"), el("span", "d"));
+  m.append(whoRow(ln, false), b); feed.append(m); return m;
+}
+function addMsg(ln){
+  const words = ln.text.split(/\s+/).filter(Boolean);
+  const m = el("div", `msg ${ln.who}` + (words.length > 30 ? " long" : "")); const b = el("div", "bubble");
+  words.forEach((w, i) => { b.append(el("span", "w", w)); if (i < words.length - 1) b.append(" "); });
+  m.append(whoRow(ln, true), b); feed.append(m);
+  while (feed.children.length > 6) feed.firstChild.remove();
+  return m;
+}
+
+// ---------- the timeline
+function reset(){
+  feed.textContent = "";
+  stage.classList.remove("header", "jumping");
+  $("notif").classList.remove("on"); $("end").classList.remove("on"); $("jump").classList.remove("on");
+  $("h1").textContent = EP.hook; $("h2").textContent = EP.job_line;
+  $("epno").textContent = "EP " + String(EP.episode || 1).padStart(2, "0");
+  $("nb").textContent = EP.log_line;
+  $("e2").textContent = "NIGHT " + ((EP.episode || 1) + 1);
+  prevMin = null;
+  const first = EP.lines[0] && toMin(EP.lines[0].time);
+  if (first != null) setClock(first);
+}
+
+async function clockTo(target, id){
+  if (prevMin == null || target == null){ if (target != null) setClock(target); return; }
+  const gap = (target - prevMin + 1440) % 1440;
+  if (gap < 20 || !stage.classList.contains("header")){ setClock(target); return; }
+  $("jump").textContent = gapLabel(gap); $("jump").classList.add("on");
+  stage.classList.remove("jumping"); void stage.offsetWidth; stage.classList.add("jumping");
+  const steps = 16;
+  for (let s = 1; s <= steps; s++){ setClock(prevMin + Math.round(gap * s / steps)); await wait(45, id); }
+  await wait(450, id);
+  $("jump").classList.remove("on");
+}
+
+async function showLine(ln, id){
+  const target = toMin(ln.time);
+  await clockTo(target, id);
+  if (target != null) prevMin = target;
+  const typing = addTyping(ln);
+  await wait(Math.min(900, 380 + ln.text.length * 4), id);
+  typing.remove();
+  const m = addMsg(ln);
+  const words = [...m.querySelectorAll(".w")];
+  const spoken = speak(ln.text, ln.who);
+  for (const w of words){ w.classList.add("on"); await wait(55, id); }
+  await spoken; guard(id);
+  // reading time when there's no voice: about 5 words per second plus a beat
+  const hold = voiceOn ? 260 : 500 + words.length * 135;
+  await wait(hold, id);
+}
+
+async function play(){
+  const id = ++runId;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  reset();
+  document.body.classList.add("playing");
+  try {
+    const hookSpoken = speak(EP.hook + " " + EP.job_line, "N");
+    for (let i = 0; i < EP.lines.length; i++){
+      if (i === 1){ stage.classList.add("header"); await wait(250, id); }
+      if (i === 0) await wait(250, id);
+      await showLine(EP.lines[i], id);
+      if (i === 0){ await hookSpoken; guard(id); }
+    }
+    await wait(350, id);
+    $("notif").classList.add("on"); ding();
+    await wait(700, id);
+    await speak(EP.log_line, "N"); guard(id);
+    await wait(voiceOn ? 900 : 2600, id);
+    $("end").classList.add("on");
+    await speak(`Night ${(EP.episode || 1) + 1}. Tonight. Top comment picks what they work on.`, "N"); guard(id);
+    await wait(voiceOn ? 900 : 2600, id);
+    if (params.get("loop") === "1") return play();
+  } catch (e) {
+    if (!(e instanceof Cancelled)) throw e;
+    return;
+  }
+  document.body.classList.remove("playing");
+}
+
+function stop(){ runId++; if ("speechSynthesis" in window) speechSynthesis.cancel(); document.body.classList.remove("playing"); reset(); }
+
+function updateUI(){
+  $("bVoice").textContent = `Voices: ${voiceOn ? "on" : "off"} (V)`;
+  if (!EP) return;
+  const v = voiceOn && VOICES.A ? ` · voices: ${VOICES.A.name.split(" ")[1] || VOICES.A.name} / ${(VOICES.B || {}).name?.split(" ")[1] || "-"}` : "";
+  $("src").textContent = (EP.demo ? "Playing the built-in demo script." : `Playing EP ${EP.episode}: ${EP.title || ""} (${EP._src})`)
+    + ` · ${EP.lines.length} lines · speed ${speed.toFixed(1)}x` + v;
+}
+
+addEventListener("keydown", e => {
+  if (e.code === "Space" || e.code === "Enter"){ e.preventDefault(); play(); }
+  else if (e.key === "v" || e.key === "V"){ voiceOn = !voiceOn; updateUI(); }
+  else if (e.key === "+" || e.key === "="){ speed = Math.min(2, speed + 0.1); updateUI(); }
+  else if (e.key === "-" || e.key === "_"){ speed = Math.max(0.5, speed - 0.1); updateUI(); }
+  else if (e.key === "Escape"){ stop(); }
+});
+$("bPlay").onclick = () => play();
+$("bVoice").onclick = () => { voiceOn = !voiceOn; updateUI(); };
+
+loadEpisode().then(found => {
+  EP = found ? Object.assign(normalize(found.ep), { _src: found.src }) : normalize(DEMO);
+  if (!found) EP.demo = true;
+  reset(); updateUI();
+  if (params.get("autoplay") === "1") play();
+});
+</script>
+</body>
+</html>
