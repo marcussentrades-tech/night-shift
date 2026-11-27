@@ -1,0 +1,6 @@
+# Private settings and local-only files never go to GitHub
+.env
+.claude/
+__pycache__/
+logs/
+episodes/test-*
