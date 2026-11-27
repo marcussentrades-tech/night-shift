@@ -1,0 +1,90 @@
+name: Night Shift
+
+on:
+  schedule:
+    # GitHub's clock is UTC, so there are two start times. Only the one that lands
+    # around 11 PM Chicago time runs; the other stops right away (see "gate").
+    - cron: "53 3 * * *"   # 10:53 PM Chicago during daylight saving time (CDT)
+    - cron: "53 4 * * *"   # 10:53 PM Chicago during standard time (CST)
+  workflow_dispatch:       # the "Run workflow" button on GitHub
+    inputs:
+      mode:
+        description: "test = free dry run that posts [TEST] to Discord; real = a full shift now"
+        type: choice
+        options: [test, real]
+        default: test
+
+permissions:
+  contents: write          # lets the shift save its episode back to this project
+
+concurrency:
+  group: night-shift       # never two shifts at once
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - id: check
+        name: Is this the start time for tonight?
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          zone=$(TZ=America/Chicago date +%Z)
+          go=false
+          if [ "$EVENT" != "schedule" ]; then go=true
+          elif [ "$zone" = "CDT" ] && [ "$SCHEDULE" = "53 3 * * *" ]; then go=true
+          elif [ "$zone" = "CST" ] && [ "$SCHEDULE" = "53 4 * * *" ]; then go=true
+          fi
+          echo "Chicago is on $zone. Run tonight's shift from this trigger: $go"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
+  shift:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      MODE: ${{ inputs.mode || 'real' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the Claude library
+        run: pip install --quiet anthropic
+
+      - name: Work the night shift
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DISCORD_LOG_WEBHOOK: ${{ secrets.DISCORD_LOG_WEBHOOK }}
+          DISCORD_LIVE_WEBHOOK: ${{ secrets.DISCORD_LIVE_WEBHOOK }}
+          OWNER_NAME: ${{ secrets.OWNER_NAME }}
+          TZ: America/Chicago        # timestamps in Chicago time, not UTC
+          PYTHONUNBUFFERED: "1"      # show each line in the log as it happens
+        run: |
+          if [ "$MODE" = "test" ]; then
+            python night_shift.py --dry-run
+          else
+            python night_shift.py --pace 600
+          fi
+
+      - name: Save the episode to this project
+        if: always() && env.MODE == 'real'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add episodes topics.txt
+          if git diff --cached --quiet; then echo "Nothing new to save."; exit 0; fi
+          git commit -m "Night Shift episode $(TZ=America/Chicago date +%F)"
+          for attempt in 1 2 3; do
+            if git pull --rebase && git push; then exit 0; fi
+            sleep 15
+          done
+          echo "Couldn't save the episode to GitHub (the Discord posts already went out)."
+          exit 1
