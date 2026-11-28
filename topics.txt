@@ -1,6 +1,5 @@
 # One topic per line. Each shift takes the top line and removes it.
 # When a Short's top comment suggests a topic, paste it here. That's the promise you make on screen.
-How a regular person could realistically pass a prop firm evaluation and actually get paid out, and why most people don't.
 The rules for day one of a prop firm challenge: what to do, and what never to do.
 Should a beginner even buy a challenge yet, or practice first? Be honest.
 How someone with no money and no connections could grow a YouTube channel about AI in 90 days.
