@@ -78,8 +78,6 @@ def post_text(ep: dict, n: int) -> str:
     ]
     if rules:
         parts += ["", "What they logged:", rules]
-    if ep.get("next_topic"):
-        parts += ["", f"Next shift: {ep['next_topic']}"]
     parts += [
         "",
         "Two Claude AIs (a Builder and a Skeptic), real timestamps, no edits to what they said. "
@@ -88,7 +86,7 @@ def post_text(ep: dict, n: int) -> str:
         "#ai #claude #propfirm #trading #daytrading #futures",
         "",
         "PINNED COMMENT",
-        "What should they work on next? Top comment picks the next night shift 👇",
+        "Should I give them another night shift? If yes, what should they argue about? 👇",
         "",
     ]
     return "\n".join(parts)
