@@ -33,7 +33,7 @@ def robot_voices(lines: list[dict], out_dir: pathlib.Path) -> list[float]:
     for k, ln in enumerate(lines):
         voice, semis, buzz = VOICES.get(ln["who"], VOICES["A"])
         pipe = pipes["b" if voice.startswith("b") else "a"]
-        chunks = [audio for _, _, audio in pipe(ln["text"], voice=voice, speed=1.12)]
+        chunks = [audio for _, _, audio in pipe(ln["text"], voice=voice, speed=1.22)]
         dry = out_dir / f"voice_{k}_dry.wav"
         sf.write(dry, np.concatenate([np.asarray(c) for c in chunks]), 24_000)
         wet = out_dir / f"voice_{k}.wav"
