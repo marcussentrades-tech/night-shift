@@ -59,10 +59,13 @@ def ffmpeg(*args: str) -> None:
 
 def post_text(ep: dict, n: int) -> str:
     title = (ep.get("title") or "Night Shift").strip()
-    rules = "\n".join(f"- {r['rule']}" for r in ep.get("rules", [])[:3] if r.get("rule"))
+    suffix = f" | Bots Episode {n} #shorts"
+    if len(title) + len(suffix) > 100:  # YouTube's title limit
+        title = title[: 99 - len(suffix)].rstrip() + "…"
+    rules ="\n".join(f"- {r['rule']}" for r in ep.get("rules", [])[:3] if r.get("rule"))
     parts = [
         "TITLE",
-        f"{title} | Bots Episode {n} #shorts",
+        title + suffix,
         "",
         "DESCRIPTION",
         f"I gave 2 AIs the night shift. {ep.get('job_line') or ''}".strip(),
@@ -155,7 +158,9 @@ def record(ep_js: pathlib.Path) -> None:
            "-r", str(FPS), "-movflags", "+faststart", str(final))
     raw.unlink()
     ffmpeg("-ss", "0.5", "-i", str(final), "-frames:v", "1", "-q:v", "2", str(OUT / f"{slug}_thumbnail.jpg"))
-    ffmpeg("-i", str(final), "-vf", "fps=1/5,scale=216:384,tile=6x2", "-frames:v", "1", str(OUT / "preview_sheet.jpg"))
+    seconds = (t1 - t0) + 1.5  # the lead-in second plus the half second after the end card
+    ffmpeg("-i", str(final), "-vf", f"fps={12 / seconds:.4f},scale=216:384,tile=6x2", "-frames:v", "1",
+           str(OUT / "preview_sheet.jpg"))  # 12 frames spread over the whole Short, for checking
     (OUT / f"{slug}_post.txt").write_text(post_text(ep, n), encoding="utf-8")
 
     title = (ep.get("title") or "Night Shift").strip()
