@@ -146,10 +146,16 @@ function alternate(picks, lines, maxLen) {             // same rule as short.htm
   x.globalAlpha = 1;
 }
 
-// ---------- the clash: the scribe's picks, kept as a back-and-forth, at most 4 lines (keeps the Short short)
+// ---------- the clash: the scribe's picks, kept as a back-and-forth and short enough for a Short
 const picks = [...new Set(EP.clip || [])].filter(i => Number.isInteger(i) && LINES[i]).sort((a, b) => a - b);
-let CLASH = alternate(picks, LINES, 4).map(i => LINES[i]);
-if (CLASH.length < 3) CLASH = LINES.slice(0, Math.min(4, LINES.length));
+let idx = alternate(picks, LINES, 5);
+if (idx.length < 3) idx = LINES.slice(0, Math.min(4, LINES.length)).map((_, i) => i);
+let CTX = null;                                                     // the opener: already sent in the cold open, so it's
+if (idx[0] === 0 && idx.length >= 3) { idx.shift(); CTX = LINES[0]; } // shown for context but not read out again
+const words = ids => ids.reduce((n, i) => n + LINES[i].text.split(/\s+/).length, 0);
+while (idx.length >= 4 && (idx.length > 4 || words(idx) > 120)) idx.splice(1, 2);   // about 40 seconds of talking
+const CLASH = idx.map(i => LINES[i]);                               // the lines the robots say out loud
+const SHOWN = CTX ? [CTX, ...CLASH] : CLASH;
 const holdFor = (ln, k) => (voice && voice.durations && voice.durations[k])
   ? voice.durations[k] + 0.45 : Math.max(2.2, 0.6 + ln.text.split(/\s+/).length * 0.22);
 
@@ -176,7 +182,7 @@ function layout(feed, lines, cls) {
 }
 await document.fonts.ready;
 const TL = layout($("tlFeed"), LINES, "");
-const CL = layout($("clashFeed"), CLASH, "");
+const CL = layout($("clashFeed"), SHOWN, "");
 const typers = { A: typingBubble("A"), B: typingBubble("B") };
 $("clashFeed").append(typers.A, typers.B);
 function place(items) { let y = 20; for (const it of items) { it.y = y; it.h = it.el.offsetHeight; it.el.style.top = y + "px"; y += it.h + GAP; } }
@@ -187,8 +193,10 @@ const typerH = typers.A.offsetHeight;
 const T = { fade: 0.35, tl0: 0.35, tl1: 3.35, rw1: 4.15 };
 TL.forEach((it, i) => { it.at = i === 0 ? -1 : T.tl0 + (i / (TL.length - 1)) * (T.tl1 - T.tl0 - 0.25); });
 let tc = T.rw1 + 0.25;
-const EV = CL.map((it, k) => {
-  const prev = CL[k - 1];
+const EV = CL.map((it, s) => {
+  const ctx = CTX && s === 0, k = CTX ? s - 1 : s;     // k: which voice clip goes with this line
+  if (ctx) { const ev = { it, k, ctx, gap: 0, jumpAt: tc, typeAt: tc, showAt: tc, dur: 0.9 }; tc += ev.dur; return ev; }
+  const prev = CL[s - 1];
   const gap = prev ? nightMin(it.ln.time) - nightMin(prev.ln.time) : 0;
   const jump = gap >= 20 ? 0.75 : 0;
   const typing = it.ln.who === "B" ? 0.9 : 0.6;       // his own replies get typed into his input bar first
@@ -200,7 +208,7 @@ const last = LINES[LINES.length - 1];
 
 // sound cues for the mixer: when each voice line, whoosh, tick and the slam happen
 const CUES = [{ t: 0, type: "flash" }, { t: T.tl0, type: "fastforward" }, { t: T.tl1, type: "rewind" }];
-EV.forEach(e => { if (e.gap >= 20) CUES.push({ t: e.jumpAt, type: "jump" });
+EV.forEach(e => { if (e.ctx) return; if (e.gap >= 20) CUES.push({ t: e.jumpAt, type: "jump" });
   CUES.push({ t: e.typeAt, type: e.it.ln.who === "B" ? "typing" : "typing_in" }); CUES.push({ t: e.showAt, type: "line", who: e.it.ln.who, k: e.k }); });
 CUES.push({ t: T.slam, type: "slam" }, { t: T.end, type: "endcard" });
 
@@ -247,7 +255,7 @@ function renderChat(t) {
   } else {                                                   // the clash, one line at a time
     $("tlFeed").style.display = "none"; $("clashFeed").style.display = "";
     let n = -1; EV.forEach((e, i) => { if (t >= e.showAt) n = i; });
-    CL.forEach((it, i) => showItem(it, t, EV[i].showAt, 0.035));
+    CL.forEach((it, i) => showItem(it, t, EV[i].showAt, EV[i].ctx ? 0.001 : 0.035));
     const nx = EV[n + 1];
     typers.A.style.opacity = typers.B.style.opacity = "0";
     let typer = null;
