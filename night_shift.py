@@ -120,8 +120,9 @@ SCRIBE_SCHEMA = {
         "clip": {
             "type": "array",
             "description": (
-                "0-based indices of 6 to 10 lines, in order, that make the best ~30 second "
-                "Short: a setup, a turn, and a payoff."
+                "0-based indices of 6 to 10 lines, in order, that make the best Short: a setup, "
+                "a turn, and a payoff. It must read as a back-and-forth: alternate BUILDER and "
+                "SKEPTIC, never two lines in a row from the same bot."
             ),
             "items": {"type": "integer"},
         },
