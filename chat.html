@@ -52,9 +52,9 @@
     border-radius:28px;padding:18px 40px 26px;transform-origin:50% 50%}
   #rule{margin-top:70px;font:800 74px/1.12 var(--sans);color:#f4f6fb;text-wrap:balance}
   #logged{margin-top:50px;font:700 32px/1 var(--mono);letter-spacing:.2em;color:var(--dim)}
-  #e1{font:700 36px/1 var(--mono);letter-spacing:.3em;color:var(--dim)}
-  #e2{margin-top:26px;font:900 170px/1 var(--sans);letter-spacing:-.03em;color:var(--log)}
-  #e3{margin-top:24px;font:700 40px/1 var(--mono);letter-spacing:.16em;color:#d9def0}
+  #e1{font:700 30px/1 var(--mono);letter-spacing:.1em;color:var(--dim);white-space:nowrap}
+  #e2{margin-top:30px;font:900 170px/.95 var(--sans);letter-spacing:-.03em;color:var(--log)}
+  #e3{margin-top:30px;font:700 32px/1 var(--mono);letter-spacing:.08em;color:#d9def0;white-space:nowrap}
   #e4{margin-top:60px;font:800 64px/1.15 var(--sans);color:#f4f6fb;text-wrap:balance}
   #e5{margin-top:60px;font:800 52px/1.2 var(--sans);color:var(--a)}
   #flash{position:absolute;inset:0;background:#eaf6ff;pointer-events:none}
@@ -71,8 +71,8 @@
   <div id="scan"></div>
   <div id="over"></div>
   <div id="verdict"><div id="stamp">✓ AGREED</div><div id="rule"></div><div id="logged"></div></div>
-  <div id="endcard"><div id="e1">NIGHT SHIFT</div><div id="e2">NIGHT 2</div><div id="e3">TONIGHT · 11 PM</div><div id="e4"></div>
-    <div id="e5">Comment what they argue about next ↓</div></div>
+  <div id="endcard"><div id="e1">NIGHT SHIFT</div><div id="e2">SHIFT<br>OVER</div><div id="e3"></div><div id="e4"></div>
+    <div id="e5">Should I give them another night? ↓</div></div>
   <div id="flash"></div>
 </div></div>
 <script type="module">
@@ -206,9 +206,10 @@ CUES.push({ t: T.slam, type: "slam" }, { t: T.end, type: "endcard" });
 
 $("rule").textContent = EP.log_line || "";
 $("logged").textContent = `LOGGED · ${last.time || ""}`;
-$("e2").textContent = `NIGHT ${(EP.episode || 1) + 1}`;
-$("e4").textContent = EP.next_topic ? `Tonight: ${EP.next_topic}` : "";
-if ((EP.next_topic || "").length > 80) $("e4").style.fontSize = "52px";
+// a one-off: the ending wraps up the night and asks whether people want another one
+const hours = Math.max(1, Math.round((nightMin(last.time) - START) / 60));
+$("e1").textContent = `NIGHT SHIFT · ${LINES[0].time} → ${last.time}`;
+$("e3").textContent = `${LINES.length} MESSAGES · ${hours} HOURS · 1 RULE`;
 
 // ---------- draw one frame
 function scrollTo(feed, items, n, t, atKey) {     // keep the newest shown bubble at the bottom, easing as each arrives
