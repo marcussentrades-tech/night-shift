@@ -220,11 +220,30 @@ function loadLocalEpisode(){
     document.head.appendChild(s);
   });
 }
+// Keep the clip a conversation: when two picked lines in a row are from the same bot, add the
+// other bot's reply from between them. If that makes it too long, drop back-and-forth pairs
+// from the middle (dropping a pair keeps the two bots alternating).
+function alternate(picks, lines, maxLen){
+  const out = [];
+  for (const i of picks){
+    const prev = out[out.length - 1];
+    if (prev != null && lines[prev].who === lines[i].who){
+      for (let k = i - 1; k > prev; k--) if (lines[k].who !== lines[i].who){ out.push(k); break; }
+    }
+    out.push(i);
+  }
+  while (out.length > maxLen){
+    const at = Math.max(2, Math.min(out.length - 4, Math.floor(out.length / 2) - 1));
+    out.splice(at, 2);
+  }
+  return out;
+}
 function normalize(ep){
   const out = Object.assign({ bots: DEMO.bots }, ep);
   let lines = Array.isArray(ep.lines) ? ep.lines : [];
   if (params.get("full") !== "1" && Array.isArray(ep.clip) && ep.clip.length >= 3){
-    const picked = ep.clip.map(i => lines[i]).filter(Boolean);
+    const picks = [...new Set(ep.clip)].filter(i => Number.isInteger(i) && lines[i]).sort((a, b) => a - b);
+    const picked = alternate(picks, lines, 10).map(i => lines[i]);
     if (picked.length >= 3) lines = picked;
   }
   out.lines = lines;
