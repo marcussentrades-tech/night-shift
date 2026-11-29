@@ -1,11 +1,11 @@
 name: Night Shift
 
 on:
-  schedule:
-    # GitHub's clock is UTC, so there are two start times. Only the one that lands
-    # around 11 PM Chicago time runs; the other stops right away (see "gate").
-    - cron: "53 3 * * *"   # 10:53 PM Chicago during daylight saving time (CDT)
-    - cron: "53 4 * * *"   # 10:53 PM Chicago during standard time (CST)
+  # The nightly schedule is off: Night Shift is a one-time sample for now.
+  # To run it every night again, put these lines back under "on:" (remove the leading "# "):
+  # schedule:
+  #   - cron: "53 3 * * *"   # 10:53 PM Chicago during daylight saving time (CDT)
+  #   - cron: "53 4 * * *"   # 10:53 PM Chicago during standard time (CST)
   workflow_dispatch:       # the "Run workflow" button on GitHub
     inputs:
       mode:
