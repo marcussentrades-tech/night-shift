@@ -112,6 +112,11 @@
   /* ?record=1: the cloud recorder films the page, so no controls or cursor */
   body.record #ctl{display:none}
   body.record{cursor:none}
+  /* blur effects are slow to draw without a graphics card and barely show on this dark
+     background, so the recording skips them to keep the motion smooth */
+  body.record .bubble{backdrop-filter:none}
+  body.record #end{backdrop-filter:none;background:rgba(3,5,11,.9)}
+  body.record #grid{animation:none}
 </style>
 </head>
 <body>
@@ -311,11 +316,18 @@ function addMsg(ln){
 }
 
 // ---------- the timeline
+// Long hooks shrink until the hook block ends above the disclaimer line (top 540px).
+function fitHook(){
+  const h1 = $("h1"); let size = 104;
+  h1.style.fontSize = size + "px";
+  while ($("hook").offsetHeight > 370 && size > 56){ size -= 4; h1.style.fontSize = size + "px"; }
+}
 function reset(){
   feed.textContent = "";
   stage.classList.remove("header", "jumping");
   $("notif").classList.remove("on"); $("end").classList.remove("on"); $("jump").classList.remove("on");
   $("h1").textContent = EP.hook; $("h2").textContent = EP.job_line;
+  fitHook();
   $("epno").textContent = "EP " + String(EP.episode || 1).padStart(2, "0");
   $("nb").textContent = EP.log_line;
   $("e2").textContent = "NIGHT " + ((EP.episode || 1) + 1);
