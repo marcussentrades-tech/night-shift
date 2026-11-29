@@ -9,16 +9,16 @@ on:
   workflow_dispatch:       # the "Run workflow" button on GitHub
     inputs:
       mode:
-        description: "test = free dry run that posts [TEST] to Discord; real = a full shift now"
+        description: "test = free dry run + test video; real = a full shift now; video = only remake the newest episode's Short"
         type: choice
-        options: [test, real]
+        options: [test, real, video]
         default: test
 
 permissions:
-  contents: write          # lets the shift save its episode back to this project
+  contents: write          # lets the shift save its episode and publish the Short
 
 concurrency:
-  group: night-shift       # never two shifts at once
+  group: night-shift       # never two runs at once
   cancel-in-progress: false
 
 jobs:
@@ -46,7 +46,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 345
     env:
       MODE: ${{ inputs.mode || 'real' }}
     steps:
@@ -60,6 +60,7 @@ jobs:
         run: pip install --quiet anthropic
 
       - name: Work the night shift
+        if: env.MODE != 'video'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DISCORD_LOG_WEBHOOK: ${{ secrets.DISCORD_LOG_WEBHOOK }}
@@ -88,3 +89,48 @@ jobs:
           done
           echo "Couldn't save the episode to GitHub (the Discord posts already went out)."
           exit 1
+
+      # ---- the Short: film short.html, then publish the video, post text and thumbnail
+      - name: Set up the video recorder
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb ffmpeg > /dev/null
+          sudo apt-get install -y -qq fonts-inter fonts-cascadia-code > /dev/null || echo "Fonts not found; using defaults."
+          pip install --quiet playwright
+          python -m playwright install --with-deps chromium > /dev/null
+
+      - name: Record the Short
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          if [ "$MODE" = "test" ]; then
+            ep=$(ls -t episodes/test-*.js | head -n 1)
+          else
+            ep=""
+          fi
+          xvfb-run -a -s "-screen 0 1080x1920x24" python short_video.py record $ep
+
+      - name: Keep a copy for checking (7 days)
+        uses: actions/upload-artifact@v7
+        with:
+          name: short-video
+          path: out/
+          retention-days: 7
+
+      - name: Publish the Short and post it to Discord
+        if: env.MODE != 'test'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISCORD_LOG_WEBHOOK: ${{ secrets.DISCORD_LOG_WEBHOOK }}
+        run: |
+          n=$(python -c "import json; print(json.load(open('out/info.json'))['episode'])")
+          title=$(python -c "import json; print(json.load(open('out/info.json'))['title'])")
+          slug=$(python -c "import json; print(json.load(open('out/info.json'))['slug'])")
+          tag=$(printf 'ep-%02d' "$n")
+          files="out/$slug.mp4 out/${slug}_post.txt out/${slug}_thumbnail.jpg"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" $files --clobber
+          else
+            gh release create "$tag" $files --title "Bots Episode $n: $title" --notes-file out/notes.md
+          fi
+          python short_video.py announce "https://github.com/${{ github.repository }}/releases/tag/$tag"
