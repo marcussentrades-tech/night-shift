@@ -109,6 +109,9 @@
   #ctl button.primary{background:#a796ff}
   #ctl .src{color:#8a97b2}
   #ctl kbd{background:#2a3350;border-radius:4px;padding:0 5px;font-size:12px}
+  /* ?record=1: the cloud recorder films the page, so no controls or cursor */
+  body.record #ctl{display:none}
+  body.record{cursor:none}
 </style>
 </head>
 <body>
@@ -181,6 +184,11 @@ const params = new URLSearchParams(location.search);
 let EP = null, runId = 0, prevMin = null;
 let voiceOn = params.get("voice") === "1";
 let speed = parseFloat(params.get("speed") || "1") || 1;
+if (params.get("record") === "1"){
+  document.body.classList.add("record");
+  window.__frames = 0;  // lets the recorder check how smoothly it played
+  (function count(){ window.__frames++; requestAnimationFrame(count); })();
+}
 
 // ---------- layout
 function fit(){ stage.style.setProperty("--s", Math.min(innerWidth / 1080, innerHeight / 1920)); }
@@ -372,6 +380,7 @@ async function play(){
     return;
   }
   document.body.classList.remove("playing");
+  document.body.dataset.done = "1";
 }
 
 function stop(){ runId++; if ("speechSynthesis" in window) speechSynthesis.cancel(); document.body.classList.remove("playing"); reset(); }
@@ -398,6 +407,7 @@ loadEpisode().then(found => {
   EP = found ? Object.assign(normalize(found.ep), { _src: found.src }) : normalize(DEMO);
   if (!found) EP.demo = true;
   reset(); updateUI();
+  document.body.dataset.ready = found ? "1" : "demo";
   if (params.get("autoplay") === "1") play();
 });
 </script>
