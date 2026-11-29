@@ -107,21 +107,37 @@ def record(ep_js: pathlib.Path) -> None:
         browser = p.chromium.launch(
             headless=False,
             ignore_default_args=["--enable-automation"],
-            args=["--kiosk", f"--window-size={W},{H}", "--window-position=0,0", "--hide-scrollbars",
-                  "--no-first-run", "--noerrdialogs", "--disable-infobars"],
+            args=[f"--window-size={W},{H + 100}", "--window-position=0,0", "--hide-scrollbars",
+                  "--no-first-run", "--noerrdialogs", "--disable-infobars", "--force-device-scale-factor=1"],
         )
-        page = browser.new_context(no_viewport=True).new_page()
+        context = browser.new_context(no_viewport=True)
+        page = context.new_page()
         page.goto(url)
         page.wait_for_function("document.body.dataset.ready", timeout=30_000)
         if page.evaluate("document.body.dataset.ready") != "1":
             sys.exit(f"short.html couldn't load {rel}; not recording the demo instead.")
-        size = page.evaluate("[innerWidth, innerHeight]")
-        print(f"Page size {size[0]}x{size[1]} (want {W}x{H})")
+
+        # The virtual screen is bigger than the page: size the window so the page itself is
+        # exactly 1080x1920, then film only the page (the tab and address bars sit above it).
+        cdp = context.new_cdp_session(page)
+        win = cdp.send("Browser.getWindowForTarget")["windowId"]
+        js = "({iw: innerWidth, ih: innerHeight, ow: outerWidth, oh: outerHeight, sx: screenX, sy: screenY})"
+        m = page.evaluate(js)
+        cdp.send("Browser.setWindowBounds", {"windowId": win, "bounds": {
+            "left": 0, "top": 0, "width": W + m["ow"] - m["iw"], "height": H + m["oh"] - m["ih"]}})
+        time.sleep(1.5)
+        m = page.evaluate(js)
+        side = (m["ow"] - m["iw"]) // 2
+        left, top = m["sx"] + side, m["sy"] + (m["oh"] - m["ih"]) - side
+        print(f"Page size {m['iw']}x{m['ih']} at {left},{top} on screen (want {W}x{H})")
+        if (m["iw"], m["ih"]) != (W, H):
+            sys.exit("The page isn't the right size, so the video would be cropped; stopping.")
+        page.evaluate("reset()")  # lay the hook out again at the final size
         time.sleep(2)  # fonts and first frame settle
 
         grab = subprocess.Popen(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab", "-video_size", f"{W}x{H}",
-             "-framerate", str(FPS), "-draw_mouse", "0", "-i", f"{display}+0,0",
+             "-framerate", str(FPS), "-draw_mouse", "0", "-i", f"{display}+{left},{top}",
              "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-pix_fmt", "yuv420p", str(raw)],
             stdin=subprocess.PIPE,
         )
