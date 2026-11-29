@@ -31,7 +31,8 @@ EPISODES_DIR = HERE / "episodes"
 TOPICS_FILE = HERE / "topics.txt"
 ENV_FILE = HERE / ".env"
 
-DEFAULT_MODEL = "claude-opus-5-5"
+# Claude Haiku: about 20 cents a month at one shift a night, so a $5 credit lasts about a year.
+DEFAULT_MODEL = "claude-haiku-5-5"
 DEFAULT_TOPIC = (
     "How a regular person could realistically pass a prop firm evaluation "
     "and actually get paid out, and why most people don't."
@@ -57,7 +58,7 @@ SHARED_RULES = """\
 You are one of two Claude instances working the night shift for {owner}, who is asleep.
 In the morning {owner} reads the key takeaways in Discord, and the best part of tonight's
 conversation may be shown in a YouTube Short. So:
-- Talk like a real person in a fast chat: 1 to 3 short sentences, under 45 words.
+- Talk like a real person texting: 1 or 2 short sentences, under 25 words. Punchy beats complete.
 - No lists, no markdown, no emojis, no stage directions. Just what you'd say out loud.
 - Be concrete. Move the conversation forward every time you speak.
 - Disagree when you actually disagree. Agree out loud when something is worth keeping.
@@ -233,6 +234,14 @@ def discord_post(url: str | None, payload: dict) -> bool:
     return False
 
 
+def alert(text: str) -> None:
+    """Tell the owner in Discord when something needs them (like topping up API credit)."""
+    print(f"  ALERT: {text}", file=sys.stderr)
+    payload = {"username": "Night Shift", "content": f"⚠️ {text}"[:1900]}
+    for hook in {os.environ.get("DISCORD_LOG_WEBHOOK"), os.environ.get("DISCORD_LIVE_WEBHOOK")}:
+        discord_post(hook, payload)
+
+
 def log_payload(ep: dict) -> dict:
     tag = "[TEST] " if ep.get("test") else ""
     fields = [
@@ -324,8 +333,15 @@ class Brain:
                     resp = self.client.messages.create(**kwargs)
                 break
             except self.sdk.AuthenticationError:
+                alert("Night Shift couldn't run: Anthropic rejected the API key. "
+                      "Make a new key at console.anthropic.com and update the ANTHROPIC_API_KEY secret.")
                 sys.exit("Anthropic rejected the API key. Check ANTHROPIC_API_KEY in your .env file.")
             except self.sdk.BadRequestError as e:
+                if "credit" in str(e.message).lower():
+                    alert("Night Shift is paused: the Anthropic account is out of API credit. "
+                          "Add $5 at console.anthropic.com under Billing (that covers about a year), "
+                          "and the next night runs by itself.")
+                    sys.exit(f"Out of API credit: {e.message}")
                 sys.exit(f"Bad request (check --model): {e.message}")
             except self.sdk.RateLimitError:
                 wait_s = 30 * (attempt + 1)
@@ -401,12 +417,19 @@ def run_shift(args, topic: str, owner: str, brain: Brain | None) -> dict:
                     + (" You speak first." if speaker == "A" else "")
                 )
                 messages = turn_messages(kickoff, lines, speaker)
-                if turns - i <= 2 and args.model in SYSTEM_NOTE_MODELS:
-                    messages.append({"role": "system", "content":
-                                     "Shift note: these are the last messages of the night. Land it: "
-                                     "say the one thing worth logging."})
-                text = brain.ask(PERSONAS[speaker].format(owner=owner), messages,
-                                 effort="low", max_tokens=8000)
+                note = "Reply in under 25 words: one or two short sentences, like a text message."
+                if turns - i <= 2:
+                    note += " These are the last messages of the night. Land it: say the one thing worth logging."
+                if args.model in SYSTEM_NOTE_MODELS:
+                    messages.append({"role": "system", "content": note})
+                system = PERSONAS[speaker].format(owner=owner)
+                text = brain.ask(system, messages, effort="low", max_tokens=8000)
+                if text and len(text.split()) > 35 and args.model in SYSTEM_NOTE_MODELS:
+                    # Too long to read in a Short: one retry, asking for the same point shorter.
+                    retry = messages[:-1] + [{"role": "system", "content":
+                        f"{note} Your draft was {len(text.split())} words: \"{text}\" "
+                        "Say the same point in under 20 words."}]
+                    text = brain.ask(system, retry, effort="low", max_tokens=8000) or text
                 if not text:
                     print("  (no reply, ending the shift early)")
                     break
