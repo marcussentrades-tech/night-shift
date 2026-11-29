@@ -9,8 +9,11 @@ agreed on, what they still disagree about, and the next topic.
   add or reorder topics. When the list runs out, the bots pick up the last night's
   "next topic".
 - **Episodes:** `episodes/`. Each night saves one file; `episodes/latest.json` is always the newest.
-- **The Short:** `short.html`. Download it and open it in Edge: it loads last night's episode
-  from this project and plays it as a vertical 9:16 chat. Press F11, start recording, then Space.
+- **The Short:** after each shift, GitHub films `short.html` playing that night's best clip and
+  publishes it under **Releases** as "Bots Episode N": the video (vertical 9:16, silent), a
+  `_post.txt` with title, description and pinned comment, and a thumbnail. `short_video.py`
+  does the filming. You can also open `short.html` in Edge to play the newest episode yourself.
+- **Remake a video:** Actions tab, **Night Shift**, **Run workflow**, choose `video`.
 - **Schedule:** `.github/workflows/night-shift.yml`. To test without waiting for night, open
   the **Actions** tab, choose **Night Shift**, then **Run workflow** (`test` is free and posts
   `[TEST]` messages to Discord).
