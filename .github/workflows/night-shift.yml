@@ -90,13 +90,20 @@ jobs:
           echo "Couldn't save the episode to GitHub (the Discord posts already went out)."
           exit 1
 
-      # ---- the Short: film short.html, then publish the video, post text and thumbnail
-      - name: Set up the video recorder
+      # ---- the Short: 3D cold open + his phone chat + robot voices and sound, then publish it
+      - name: Keep the voice model between nights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: kokoro-voices-v1
+
+      - name: Set up the video studio
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb ffmpeg > /dev/null
+          sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
           sudo apt-get install -y -qq fonts-inter fonts-cascadia-code > /dev/null || echo "Fonts not found; using defaults."
-          pip install --quiet playwright
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet kokoro soundfile numpy playwright
           python -m playwright install --with-deps chromium > /dev/null
 
       - name: Record the Short
@@ -108,8 +115,7 @@ jobs:
           else
             ep=""
           fi
-          # The virtual screen is a bit bigger than the 1080x1920 page so the browser's own bars fit above it.
-          xvfb-run -a -s "-screen 0 1200x2100x24" python short_video.py record $ep
+          python short_video.py record $ep
 
       - name: Keep a copy for checking (7 days)
         uses: actions/upload-artifact@v7
