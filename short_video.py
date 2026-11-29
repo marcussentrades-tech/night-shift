@@ -3,10 +3,11 @@
 SHORT VIDEO - turns a Night Shift episode into a finished, ready-to-upload Short.
 
 Runs on GitHub (Linux) after each shift:
-  xvfb-run -a -s "-screen 0 1080x1920x24" python short_video.py record [episodes/night-01-....js]
-      Plays short.html in a real Chromium window on a virtual 1080x1920 screen, films it
-      with ffmpeg, and writes to out/:
-        bots-episode-N.mp4            the Short (vertical 9:16, silent: add a sound in YouTube)
+  python short_video.py record [episodes/night-01-....js]
+      1. robot voices for the chat lines (sound.py)
+      2. films intro.html (the 3D cold open) and chat.html (his phone) frame by frame
+      3. builds the soundtrack and puts it all together, writing to out/:
+        bots-episode-N.mp4            the Short (vertical 9:16, with sound)
         bots-episode-N_post.txt       title, description and pinned comment
         bots-episode-N_thumbnail.jpg  the opening frame
         info.json, notes.md, preview_sheet.jpg (for the GitHub release and checking)
@@ -30,6 +31,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE / "out"
 W, H, FPS = 1080, 1920, 30
 PORT = 8765
+INTRO_TIMES = {"type0": 0.9, "enter": 3.35, "land": 6.0, "inside_a0": 1.6, "inside_a1": 4.2, "inside_b0": 6.6}
 
 
 def episode_number(p: pathlib.Path) -> int:
@@ -62,7 +64,7 @@ def post_text(ep: dict, n: int) -> str:
     suffix = f" | Bots Episode {n} #shorts"
     if len(title) + len(suffix) > 100:  # YouTube's title limit
         title = title[: 99 - len(suffix)].rstrip() + "…"
-    rules ="\n".join(f"- {r['rule']}" for r in ep.get("rules", [])[:3] if r.get("rule"))
+    rules = "\n".join(f"- {r['rule']}" for r in ep.get("rules", [])[:3] if r.get("rule"))
     parts = [
         "TITLE",
         title + suffix,
@@ -81,7 +83,7 @@ def post_text(ep: dict, n: int) -> str:
     parts += [
         "",
         "Two Claude AIs (a Builder and a Skeptic), real timestamps, no edits to what they said. "
-        "AI conversation, not financial advice.",
+        "AI conversation, not financial advice. Robot voices: Kokoro TTS.",
         "",
         "#ai #claude #propfirm #trading #daytrading #futures",
         "",
@@ -92,73 +94,79 @@ def post_text(ep: dict, n: int) -> str:
     return "\n".join(parts)
 
 
+def film(page, render_js: str, seconds: float, out_mp4: pathlib.Path, label: str) -> None:
+    """Render the page at each frame time and pipe the screenshots into ffmpeg."""
+    frames = int(round(seconds * FPS))
+    enc = subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
+         "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-r", str(FPS), str(out_mp4)],
+        stdin=subprocess.PIPE)
+    start = time.time()
+    for i in range(frames):
+        page.evaluate(f"""async () => {{ {render_js}({i / FPS:.5f});
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }}""")
+        enc.stdin.write(page.screenshot(type="jpeg", quality=93, clip={"x": 0, "y": 0, "width": W, "height": H}))
+        if i % 60 == 0:
+            print(f"  {label}: frame {i}/{frames}  ({time.time() - start:.0f}s)", flush=True)
+    enc.stdin.close(); enc.wait()
+    if enc.returncode:
+        sys.exit(f"ffmpeg failed while making {out_mp4.name}")
+
+
 def record(ep_js: pathlib.Path) -> None:
     from playwright.sync_api import sync_playwright
+    import sound
 
     ep = json.loads(ep_js.with_suffix(".json").read_text(encoding="utf-8-sig"))
     n = int(ep.get("episode") or 1)
     slug = f"{'test' if ep.get('test') else 'bots'}-episode-{n}"
     OUT.mkdir(exist_ok=True)
-    raw, final = OUT / "raw.mp4", OUT / f"{slug}.mp4"
-
+    final = OUT / f"{slug}.mp4"
     serve_folder()
     rel = ep_js.resolve().relative_to(HERE).as_posix()
-    url = f"http://127.0.0.1:{PORT}/short.html?ep={rel}&record=1"
-    display = os.environ["DISPLAY"]
+    base = f"http://127.0.0.1:{PORT}"
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            headless=False,
-            ignore_default_args=["--enable-automation"],
-            args=[f"--window-size={W},{H + 100}", "--window-position=0,0", "--hide-scrollbars",
-                  "--no-first-run", "--noerrdialogs", "--disable-infobars", "--force-device-scale-factor=1"],
-        )
-        context = browser.new_context(no_viewport=True)
-        page = context.new_page()
-        page.goto(url)
-        page.wait_for_function("document.body.dataset.ready", timeout=30_000)
-        if page.evaluate("document.body.dataset.ready") != "1":
-            sys.exit(f"short.html couldn't load {rel}; not recording the demo instead.")
+        browser = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+                                          "--ignore-gpu-blocklist", "--hide-scrollbars"])
+        ctx = browser.new_context(viewport={"width": W, "height": H}, device_scale_factor=1)
+        page = ctx.new_page()
+        page.on("pageerror", lambda e: print(f"  page error: {e}", flush=True))
 
-        # The virtual screen is bigger than the page: size the window so the page itself is
-        # exactly 1080x1920, then film only the page (the tab and address bars sit above it).
-        cdp = context.new_cdp_session(page)
-        win = cdp.send("Browser.getWindowForTarget")["windowId"]
-        js = "({iw: innerWidth, ih: innerHeight, ow: outerWidth, oh: outerHeight, sx: screenX, sy: screenY})"
-        m = page.evaluate(js)
-        cdp.send("Browser.setWindowBounds", {"windowId": win, "bounds": {
-            "left": 0, "top": 0, "width": W + m["ow"] - m["iw"], "height": H + m["oh"] - m["ih"]}})
-        time.sleep(1.5)
-        m = page.evaluate(js)
-        side = (m["ow"] - m["iw"]) // 2
-        left, top = m["sx"] + side, m["sy"] + (m["oh"] - m["ih"]) - side
-        print(f"Page size {m['iw']}x{m['ih']} at {left},{top} on screen (want {W}x{H})")
-        if (m["iw"], m["ih"]) != (W, H):
-            sys.exit("The page isn't the right size, so the video would be cropped; stopping.")
-        page.evaluate("reset()")  # lay the hook out again at the final size
-        time.sleep(2)  # fonts and first frame settle
+        # 1. which lines get spoken, then the robot voices (their lengths set the chat's pacing)
+        page.goto(f"{base}/chat.html?capture=1&ep={rel}")
+        page.wait_for_function("window.chatReady === true", timeout=60_000)
+        clash = page.evaluate("CHAT.clash")
+        t0 = time.time()
+        durations = sound.robot_voices(clash, OUT)
+        (OUT / "voice.json").write_text(json.dumps({"durations": durations}), encoding="utf-8")
+        print(f"Robot voices: {len(durations)} lines, {sum(durations):.1f}s ({time.time() - t0:.0f}s to make)")
 
-        grab = subprocess.Popen(
-            ["ffmpeg", "-y", "-loglevel", "error", "-f", "x11grab", "-video_size", f"{W}x{H}",
-             "-framerate", str(FPS), "-draw_mouse", "0", "-i", f"{display}+{left},{top}",
-             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-pix_fmt", "yuv420p", str(raw)],
-            stdin=subprocess.PIPE,
-        )
-        time.sleep(1.0)  # one second on the hook before the chat starts
-        f0, t0 = page.evaluate("window.__frames || 0"), time.time()
-        page.keyboard.press("Space")
-        page.wait_for_function("document.body.dataset.done === '1'", timeout=600_000, polling=250)
-        f1, t1 = page.evaluate("window.__frames || 0"), time.time()
-        time.sleep(0.5)
-        grab.communicate(b"q", timeout=120)
+        # 2. the 3D cold open, frame by frame
+        page.goto(f"{base}/intro.html?capture=1&ep={rel}")
+        page.wait_for_function("window.introReady === true", timeout=120_000)
+        intro_sec = page.evaluate("INTRO_DURATION")
+        film(page, "renderAt", intro_sec, OUT / "intro.mp4", "cold open")
+
+        # 3. his phone, paced to the voices
+        page.goto(f"{base}/chat.html?capture=1&ep={rel}&voice=out/voice.json")
+        page.wait_for_function("window.chatReady === true", timeout=60_000)
+        chat = page.evaluate("({duration: CHAT.duration, cues: CHAT.cues})")
+        film(page, "renderChat", chat["duration"], OUT / "chat.mp4", "phone chat")
         browser.close()
-    print(f"Played in {t1 - t0:.1f}s at about {(f1 - f0) / max(t1 - t0, 0.1):.0f} frames per second")
 
-    ffmpeg("-i", str(raw), "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p",
-           "-r", str(FPS), "-movflags", "+faststart", str(final))
-    raw.unlink()
-    ffmpeg("-ss", "0.5", "-i", str(final), "-frames:v", "1", "-q:v", "2", str(OUT / f"{slug}_thumbnail.jpg"))
-    seconds = (t1 - t0) + 1.5  # the lead-in second plus the half second after the end card
+    # 4. the soundtrack, then everything together (loudness set for YouTube)
+    voices = [OUT / f"voice_{k}.wav" for k in range(len(durations))]
+    sound.build_mix(intro_sec, chat["cues"], chat["duration"], voices, OUT / "mix.wav", INTRO_TIMES)
+    ffmpeg("-i", str(OUT / "intro.mp4"), "-i", str(OUT / "chat.mp4"), "-i", str(OUT / "mix.wav"),
+           "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v];[2:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]",
+           "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "19", "-pix_fmt", "yuv420p",
+           "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(final))
+    for f in ["intro.mp4", "chat.mp4", "mix.wav", *[v.name for v in voices]]:
+        (OUT / f).unlink(missing_ok=True)
+
+    seconds = intro_sec + chat["duration"]
+    ffmpeg("-ss", "0.2", "-i", str(final), "-frames:v", "1", "-q:v", "2", str(OUT / f"{slug}_thumbnail.jpg"))
     ffmpeg("-i", str(final), "-vf", f"fps={12 / seconds:.4f},scale=216:384,tile=6x2", "-frames:v", "1",
            str(OUT / "preview_sheet.jpg"))  # 12 frames spread over the whole Short, for checking
     (OUT / f"{slug}_post.txt").write_text(post_text(ep, n), encoding="utf-8")
@@ -169,7 +177,7 @@ def record(ep_js: pathlib.Path) -> None:
         f"**{ep.get('log_line', '')}**\n\n{ep.get('summary', '')}\n\n"
         f"Topic: {ep.get('topic', '')}\n\nRecorded from `{ep_js.name}`.\n", encoding="utf-8")
     mb = final.stat().st_size / 1_000_000
-    print(f"Saved {final.name} ({mb:.1f} MB) plus post text and thumbnail")
+    print(f"Saved {final.name}: {seconds:.1f}s, {mb:.1f} MB, plus post text and thumbnail")
 
 
 def announce(url: str) -> None:
