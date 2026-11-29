@@ -108,7 +108,8 @@ jobs:
           else
             ep=""
           fi
-          xvfb-run -a -s "-screen 0 1080x1920x24" python short_video.py record $ep
+          # The virtual screen is a bit bigger than the 1080x1920 page so the browser's own bars fit above it.
+          xvfb-run -a -s "-screen 0 1200x2100x24" python short_video.py record $ep
 
       - name: Keep a copy for checking (7 days)
         uses: actions/upload-artifact@v7
@@ -129,8 +130,9 @@ jobs:
           tag=$(printf 'ep-%02d' "$n")
           files="out/$slug.mp4 out/${slug}_post.txt out/${slug}_thumbnail.jpg"
           if gh release view "$tag" > /dev/null 2>&1; then
+            echo "Replacing the files of $tag (no new Discord post)."
             gh release upload "$tag" $files --clobber
           else
             gh release create "$tag" $files --title "Bots Episode $n: $title" --notes-file out/notes.md
+            python short_video.py announce "https://github.com/${{ github.repository }}/releases/tag/$tag"
           fi
-          python short_video.py announce "https://github.com/${{ github.repository }}/releases/tag/$tag"
