@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night Shift · Phone</title>
+<style>
+  :root{--a:#ffb547;--b:#5fd4ff;--log:#a796ff;--ink:#eef3fb;--dim:#8fa0bf;
+    --sans:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+    --mono:"Cascadia Code","Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  #stage{position:absolute;left:50%;top:50%;width:1080px;height:1920px;overflow:hidden;
+    transform:translate(-50%,-50%) scale(var(--s,.4));font-family:var(--sans);color:var(--ink)}
+  #shake{position:absolute;inset:0}
+  #wall{position:absolute;inset:0}
+  #status{position:absolute;left:0;right:0;top:0;height:100px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 60px;font:600 44px/1 var(--mono);color:#e8f6ff}
+  .batt{display:flex;align-items:center;gap:6px}
+  .batt b{display:block;width:80px;height:38px;border:4px solid #e8f6ff;border-radius:11px;position:relative;box-sizing:border-box}
+  .batt b i{position:absolute;left:4px;top:4px;bottom:4px;width:16px;background:#ff6b6b;border-radius:4px}
+  .batt s{display:block;width:7px;height:14px;background:#e8f6ff;border-radius:2px}
+  #header{position:absolute;left:0;right:0;top:100px;height:160px;background:rgba(4,8,16,.74);display:flex;align-items:center;
+    gap:30px;padding:0 54px;border-bottom:2px solid rgba(255,255,255,.07)}
+  .av{width:100px;height:100px;border-radius:50%;background:var(--a);color:#3a2508;display:grid;place-items:center;font:800 46px/1 var(--mono)}
+  #hname{font:700 54px/1 var(--sans)}
+  #hstat{font:500 34px/1 var(--mono);color:var(--b);margin-top:14px}
+  #chat{position:absolute;left:0;right:0;top:262px;height:1210px;overflow:hidden;
+    -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 120px);mask-image:linear-gradient(180deg,transparent 0,#000 120px)}
+  .feed{position:absolute;left:0;right:0;top:0}
+  .msg{position:absolute;left:50px;right:150px;display:flex;flex-direction:column;align-items:flex-start}
+  .msg.B{align-items:flex-end}
+  .meta{font:600 27px/1 var(--mono);letter-spacing:.06em;color:var(--dim);margin:0 10px 12px}
+  .A .meta{color:#c89a52} .B .meta{color:#5fb3d0}
+  .bub{max-width:770px;padding:26px 36px;border-radius:42px;font:600 48px/1.27 var(--sans);box-sizing:border-box}
+  .A .bub{background:rgba(255,181,71,.14);border:3px solid rgba(255,181,71,.78);border-top-left-radius:12px;color:#fff0d6}
+  .B .bub{background:rgba(95,212,255,.22);border:3px solid rgba(95,212,255,.85);border-top-right-radius:12px;color:#eafaff}
+  .tl .bub{font-size:40px;padding:20px 30px}
+  .w{opacity:0}
+  .dots{display:flex;gap:16px;padding:34px 40px}
+  .dots i{width:20px;height:20px;border-radius:50%;background:currentColor;display:block}
+  #input{position:absolute;left:40px;right:40px;top:1490px;min-height:100px;border-radius:50px;background:rgba(255,255,255,.08);
+    border:2px solid rgba(255,255,255,.1);display:flex;align-items:center;padding:18px 40px;box-sizing:border-box;
+    font:500 40px/1.25 var(--sans);color:#9fb0cc}
+  #input.typing{color:#eafaff;border-color:rgba(95,212,255,.6)}
+  #pill{position:absolute;left:50%;top:300px;transform:translateX(-50%);font:700 34px/1 var(--mono);letter-spacing:.14em;
+    color:#0a0d18;background:var(--log);padding:20px 30px;border-radius:999px;white-space:nowrap;opacity:0}
+  #scan{position:absolute;inset:0;pointer-events:none;opacity:0;
+    background:repeating-linear-gradient(180deg,rgba(255,255,255,.08) 0 3px,transparent 3px 9px)}
+  #over{position:absolute;inset:0;background:rgba(3,5,11,.9);opacity:0}
+  #verdict,#endcard{position:absolute;left:80px;right:150px;top:560px;opacity:0}
+  #stamp{display:inline-block;font:900 150px/1 var(--sans);letter-spacing:-.02em;color:var(--a);border:10px solid var(--a);
+    border-radius:28px;padding:18px 40px 26px;transform-origin:50% 50%}
+  #rule{margin-top:70px;font:800 74px/1.12 var(--sans);color:#f4f6fb;text-wrap:balance}
+  #logged{margin-top:50px;font:700 32px/1 var(--mono);letter-spacing:.2em;color:var(--dim)}
+  #e1{font:700 36px/1 var(--mono);letter-spacing:.3em;color:var(--dim)}
+  #e2{margin-top:26px;font:900 170px/1 var(--sans);letter-spacing:-.03em;color:var(--log)}
+  #e3{margin-top:24px;font:700 40px/1 var(--mono);letter-spacing:.16em;color:#d9def0}
+  #e4{margin-top:60px;font:800 64px/1.15 var(--sans);color:#f4f6fb;text-wrap:balance}
+  #e5{margin-top:60px;font:800 52px/1.2 var(--sans);color:var(--a)}
+  #flash{position:absolute;inset:0;background:#eaf6ff;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="stage"><div id="shake">
+  <canvas id="wall" width="1080" height="1920"></canvas>
+  <div id="status"><span id="clock">11:45</span><span class="batt"><b><i></i></b><s></s></span></div>
+  <div id="header"><div class="av">A</div><div><div id="hname">Builder</div><div id="hstat">online</div></div></div>
+  <div id="chat"><div class="feed tl" id="tlFeed"></div><div class="feed" id="clashFeed"></div></div>
+  <div id="input">Message</div>
+  <div id="pill"></div>
+  <div id="scan"></div>
+  <div id="over"></div>
+  <div id="verdict"><div id="stamp">✓ AGREED</div><div id="rule"></div><div id="logged"></div></div>
+  <div id="endcard"><div id="e1">NIGHT SHIFT</div><div id="e2">NIGHT 2</div><div id="e3">TONIGHT · 11 PM</div><div id="e4"></div>
+    <div id="e5">Comment what they argue about next ↓</div></div>
+  <div id="flash"></div>
+</div></div>
+<script type="module">
+// NIGHT SHIFT phone chat: everything is a function of time t, so the recorder can film it frame
+// by frame (window.renderChat(t)) and line the robot voices up exactly with the bubbles.
+// ?ep=episodes/....js  the episode   ?voice=out/voice.json  {durations:[...]} per clash line
+// ?capture=1  wait for the recorder instead of playing
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const CAPTURE = params.get("capture") === "1";
+const stage = $("stage");
+const fit = () => stage.style.setProperty("--s", Math.min(innerWidth / 1080, innerHeight / 1920));
+addEventListener("resize", fit); fit();
+
+if (params.get("ep")) await new Promise(res => {
+  const s = document.createElement("script"); s.src = params.get("ep"); s.onload = s.onerror = res; document.head.appendChild(s);
+});
+const DEMO = { episode: 1, log_line: "You don't fail a challenge on a bad trade. You fail on a bad day.",
+  next_topic: "The rules for day one of a challenge.", clip: [0, 1, 2, 3, 4, 5],
+  lines: [["A", "11:45 PM", "One job tonight: get the boss funded. We find a strategy with a crazy win rate."],
+          ["B", "11:55 PM", "Most people who buy a challenge fail it. It's not the strategy that kills them."],
+          ["A", "12:05 AM", "Then what does?"], ["B", "12:15 AM", "One bad day. They chase a loss and hit the daily limit."],
+          ["A", "1:37 AM", "So the answer is... don't have a bad day?"],
+          ["B", "1:47 AM", "Make a bad day impossible. Tiny risk per trade. Two losses, screen off."]]
+    .map(([who, time, text]) => ({ who, time, text })) };
+const EP = window.EPISODE && Array.isArray(window.EPISODE.lines) ? window.EPISODE : DEMO;
+const LINES = EP.lines;
+let voice = null;
+if (params.get("voice")) voice = await fetch(params.get("voice")).then(r => r.json()).catch(() => null);
+
+// ---------- helpers
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const smooth = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const ramp = (t, a, b) => clamp01((t - a) / (b - a));
+const back = x => { x = clamp01(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+function toMin(s) {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec((s || "").trim()); if (!m) return null;
+  let h = (+m[1]) % 12; if (m[3].toUpperCase() === "PM") h += 12; return h * 60 + (+m[2]);
+}
+const START = toMin(LINES[0].time) ?? 23 * 60 + 45;
+const nightMin = s => { const v = toMin(s); if (v == null) return START; return v < START - 60 ? v + 1440 : v; };
+const fmt = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, "0")}`; };
+const ampm = m => (((Math.round(m) % 1440) + 1440) % 1440) < 720 ? "AM" : "PM";
+const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function alternate(picks, lines, maxLen) {             // same rule as short.html: keep it a back-and-forth
+  const out = [];
+  for (const i of picks) {
+    const prev = out[out.length - 1];
+    if (prev != null && lines[prev].who === lines[i].who)
+      for (let k = i - 1; k > prev; k--) if (lines[k].who !== lines[i].who) { out.push(k); break; }
+    out.push(i);
+  }
+  while (out.length > maxLen) { const at = Math.max(2, Math.min(out.length - 4, Math.floor(out.length / 2) - 1)); out.splice(at, 2); }
+  return out;
+}
+
+// ---------- his wallpaper (same look as the phone in the 3D opening)
+{
+  let seed = 4242; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const x = $("wall").getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 1920); g.addColorStop(0, "#0d1d3a"); g.addColorStop(1, "#04060d");
+  x.fillStyle = g; x.fillRect(0, 0, 1080, 1920);
+  x.strokeStyle = "rgba(95,212,255,0.08)"; x.lineWidth = 4;
+  for (let i = 0; i < 34; i++) {
+    let px = rnd() * 1080, py = rnd() * 1920; x.beginPath(); x.moveTo(px, py);
+    for (let s = 0; s < 4; s++) { if (s % 2) px += (rnd() - 0.5) * 420; else py += (rnd() - 0.5) * 420; x.lineTo(px, py); }
+    x.stroke(); x.fillStyle = "rgba(95,212,255,0.13)"; x.beginPath(); x.arc(px, py, 9, 0, Math.PI * 2); x.fill();
+  }
+  x.globalAlpha = 0.06; x.fillStyle = "#9fe6ff"; x.beginPath(); x.roundRect(255, 760, 570, 450, 120); x.fill();
+  x.globalAlpha = 0.15; x.fillStyle = "#04060d"; x.beginPath(); x.roundRect(330, 910, 420, 135, 68); x.fill();
+  x.globalAlpha = 1;
+}
+
+// ---------- the clash: the scribe's picks, kept as a back-and-forth, at most 4 lines (keeps the Short short)
+const picks = [...new Set(EP.clip || [])].filter(i => Number.isInteger(i) && LINES[i]).sort((a, b) => a - b);
+let CLASH = alternate(picks, LINES, 4).map(i => LINES[i]);
+if (CLASH.length < 3) CLASH = LINES.slice(0, Math.min(4, LINES.length));
+const holdFor = (ln, k) => (voice && voice.durations && voice.durations[k])
+  ? voice.durations[k] + 0.45 : Math.max(2.2, 0.6 + ln.text.split(/\s+/).length * 0.22);
+
+// ---------- build the bubbles, then measure them
+function bubble(ln, cls) {
+  const m = document.createElement("div"); m.className = `msg ${ln.who} ${cls || ""}`;
+  const meta = document.createElement("div"); meta.className = "meta";
+  meta.textContent = `${ln.who === "A" ? "BUILDER" : "SKEPTIC"} · ${ln.time || ""}`;
+  const b = document.createElement("div"); b.className = "bub";
+  const words = ln.text.split(/\s+/).filter(Boolean);
+  words.forEach((w, i) => { const s = document.createElement("span"); s.className = "w"; s.textContent = w; b.append(s); if (i < words.length - 1) b.append(" "); });
+  m.append(meta, b); return m;
+}
+function typingBubble(who) {
+  const m = document.createElement("div"); m.className = `msg ${who}`;
+  const b = document.createElement("div"); b.className = "bub dots"; b.style.color = who === "A" ? "#ffb547" : "#5fd4ff";
+  for (let i = 0; i < 3; i++) b.append(document.createElement("i"));
+  m.append(b); return m;
+}
+const GAP = 34, CHAT_H = 1210;
+function layout(feed, lines, cls) {
+  const items = lines.map(ln => { const el = bubble(ln, cls); feed.append(el); return { ln, el, words: [...el.querySelectorAll(".w")] }; });
+  return items;
+}
+await document.fonts.ready;
+const TL = layout($("tlFeed"), LINES, "");
+const CL = layout($("clashFeed"), CLASH, "");
+const typers = { A: typingBubble("A"), B: typingBubble("B") };
+$("clashFeed").append(typers.A, typers.B);
+function place(items) { let y = 20; for (const it of items) { it.y = y; it.h = it.el.offsetHeight; it.el.style.top = y + "px"; y += it.h + GAP; } }
+place(TL); place(CL);
+const typerH = typers.A.offsetHeight;
+
+// ---------- the timeline
+const T = { fade: 0.35, tl0: 0.35, tl1: 3.35, rw1: 4.15 };
+TL.forEach((it, i) => { it.at = i === 0 ? -1 : T.tl0 + (i / (TL.length - 1)) * (T.tl1 - T.tl0 - 0.25); });
+let tc = T.rw1 + 0.25;
+const EV = CL.map((it, k) => {
+  const prev = CL[k - 1];
+  const gap = prev ? nightMin(it.ln.time) - nightMin(prev.ln.time) : 0;
+  const jump = gap >= 20 ? 0.75 : 0;
+  const typing = it.ln.who === "B" ? 0.9 : 0.6;       // his own replies get typed into his input bar first
+  const ev = { it, k, gap, jumpAt: tc, typeAt: tc + jump, showAt: tc + jump + typing };
+  ev.dur = holdFor(it.ln, k); tc = ev.showAt + ev.dur; return ev;
+});
+T.verdict = tc + 0.15; T.slam = T.verdict + 0.4; T.end = T.slam + 4.4; T.total = T.end + 3.6;
+const last = LINES[LINES.length - 1];
+
+// sound cues for the mixer: when each voice line, whoosh, tick and the slam happen
+const CUES = [{ t: 0, type: "flash" }, { t: T.tl0, type: "fastforward" }, { t: T.tl1, type: "rewind" }];
+EV.forEach(e => { if (e.gap >= 20) CUES.push({ t: e.jumpAt, type: "jump" });
+  CUES.push({ t: e.typeAt, type: e.it.ln.who === "B" ? "typing" : "typing_in" }); CUES.push({ t: e.showAt, type: "line", who: e.it.ln.who, k: e.k }); });
+CUES.push({ t: T.slam, type: "slam" }, { t: T.end, type: "endcard" });
+
+$("rule").textContent = EP.log_line || "";
+$("logged").textContent = `LOGGED · ${last.time || ""}`;
+$("e2").textContent = `NIGHT ${(EP.episode || 1) + 1}`;
+$("e4").textContent = EP.next_topic ? `Tonight: ${EP.next_topic}` : "";
+if ((EP.next_topic || "").length > 80) $("e4").style.fontSize = "52px";
+
+// ---------- draw one frame
+function scrollTo(feed, items, n, t, atKey) {     // keep the newest shown bubble at the bottom, easing as each arrives
+  const bottomOf = i => (i < 0 ? 0 : items[i].y + items[i].h);
+  const target = i => Math.max(0, bottomOf(i) - CHAT_H + 40);
+  const a = n >= 1 && items[n][atKey] != null ? smooth((t - items[n][atKey]) / 0.18) : 1;
+  const off = target(n - 1) + (target(n) - target(n - 1)) * a;
+  feed.style.transform = `translateY(${-off}px)`;
+}
+function showItem(it, t, at, wordRate) {
+  const age = t - at, on = age >= 0;
+  it.el.style.opacity = on ? String(smooth(age / 0.12)) : "0";
+  it.el.style.transform = on ? `translateY(${(1 - smooth(age / 0.2)) * 40}px) scale(${0.96 + 0.04 * smooth(age / 0.2)})` : "none";
+  const n = on ? Math.floor(age / wordRate) + 1 : 0;
+  it.words.forEach((w, i) => { w.style.opacity = i < n ? "1" : "0"; });
+}
+function renderChat(t) {
+  const frame = Math.round(t * 30);
+  $("flash").style.opacity = String(1 - smooth(ramp(t, 0, T.fade)));
+  let clock = START, glitch = 0, pill = "", pillOn = 0, status = "online", inputText = "", inputTyping = false;
+
+  if (t < T.rw1) {                                           // fast-forward through the night, then rewind
+    $("tlFeed").style.display = ""; $("clashFeed").style.display = "none";
+    const rewinding = t >= T.tl1;
+    const tf = rewinding ? T.tl1 - (T.tl1 - T.tl0) * smooth(ramp(t, T.tl1 + 0.05, T.rw1 - 0.05)) : t;
+    let n = 0; TL.forEach((it, i) => { if (tf >= it.at) n = i; });
+    TL.forEach((it, i) => showItem(it, rewinding ? (i <= n ? 99 : -1) : tf, it.at, 0.004));
+    scrollTo($("tlFeed"), TL.map(it => ({ ...it })), n, rewinding ? 99 : tf, "at");
+    const next = TL[Math.min(n + 1, TL.length - 1)];
+    const f = next.at > TL[n].at ? clamp01((tf - TL[n].at) / (next.at - TL[n].at)) : 0;
+    clock = nightMin(TL[n].ln.time) + (nightMin(next.ln.time) - nightMin(TL[n].ln.time)) * f;
+    if (t >= T.tl0) { pillOn = 1; pill = rewinding ? "◀◀  REWIND" : `▶▶  ${LINES.length} MESSAGES · ${Math.round((nightMin(last.time) - START) / 60)} HOURS`; }
+    if (rewinding) glitch = 1 - Math.abs(ramp(t, T.tl1, T.rw1) - 0.5) * 2;
+    status = "online";
+  } else {                                                   // the clash, one line at a time
+    $("tlFeed").style.display = "none"; $("clashFeed").style.display = "";
+    let n = -1; EV.forEach((e, i) => { if (t >= e.showAt) n = i; });
+    CL.forEach((it, i) => showItem(it, t, EV[i].showAt, 0.035));
+    const nx = EV[n + 1];
+    typers.A.style.opacity = typers.B.style.opacity = "0";
+    let typer = null;
+    if (nx && t >= nx.typeAt && nx.it.ln.who === "A") { typer = typers.A; status = "typing…"; }
+    const bottom = n >= 0 ? CL[n].y + CL[n].h : 20;
+    if (typer) {
+      typer.style.top = (bottom + (n >= 0 ? GAP : 0)) + "px"; typer.style.opacity = String(smooth((t - nx.typeAt) / 0.12));
+      typer.querySelectorAll("i").forEach((d, j) => { d.style.opacity = String(0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 9 - j * 0.9))); });
+    }
+    if (nx && t >= nx.typeAt && nx.it.ln.who === "B") {       // his reply appears in his own input bar first
+      const p = ramp(t, nx.typeAt, nx.showAt - 0.08); inputTyping = true;
+      inputText = nx.it.ln.text.slice(0, Math.floor(nx.it.ln.text.length * p)) + (Math.floor(t * 4) % 2 ? "│" : "");
+    }
+    const want = typer ? bottom + GAP + typerH : bottom;
+    const prevBottom = n >= 1 ? CL[n - 1].y + CL[n - 1].h : 20;
+    const ease = n >= 0 ? smooth((t - EV[n].showAt) / 0.2) : 1;
+    const off = Math.max(0, (typer ? want : prevBottom + (bottom - prevBottom) * ease) - CHAT_H + 40);
+    $("clashFeed").style.transform = `translateY(${-off}px)`;
+    const cur = EV[Math.max(0, n)], jumpEv = nx && nx.gap >= 20 && t >= nx.jumpAt ? nx : null;
+    clock = nightMin(cur.it.ln.time);
+    if (jumpEv) {
+      const p = smooth(ramp(t, jumpEv.jumpAt, jumpEv.jumpAt + 0.55));
+      clock = nightMin(cur.it.ln.time) + jumpEv.gap * p;
+      const h = Math.floor(jumpEv.gap / 60), m = jumpEv.gap % 60;
+      pill = "+" + [h ? `${h} HR` : "", m ? `${m} MIN` : ""].filter(Boolean).join(" ") + " LATER";
+      pillOn = smooth((t - jumpEv.jumpAt) / 0.15) * (1 - smooth(ramp(t, jumpEv.typeAt + 0.35, jumpEv.typeAt + 0.6)));
+    }
+    if (t >= T.verdict) clock = nightMin(last.time);
+  }
+  $("clock").textContent = fmt(clock);
+  $("hstat").textContent = status;
+  $("input").textContent = inputText || "Message";
+  $("input").className = inputTyping ? "typing" : "";
+  $("pill").textContent = pill; $("pill").style.opacity = String(pillOn);
+  $("scan").style.opacity = String(glitch * 0.9);
+  const gx = glitch ? (hash(frame) - 0.5) * 46 * glitch : 0;
+  $("shake").style.filter = glitch ? `contrast(${1 + 0.3 * glitch}) saturate(${1 + 0.6 * glitch}) hue-rotate(${(hash(frame + 7) - 0.5) * 40 * glitch}deg)` : "";
+
+  // the verdict: AGREED slams in with the rule they landed on
+  const ov = smooth(ramp(t, T.verdict, T.verdict + 0.3));
+  $("over").style.opacity = String(ov);
+  const vOut = 1 - smooth(ramp(t, T.end - 0.25, T.end));
+  $("verdict").style.opacity = String(ov * vOut);
+  const sp = ramp(t, T.slam, T.slam + 0.22);
+  $("stamp").style.transform = t < T.slam ? "scale(2.2) rotate(-8deg)" : `scale(${2.2 - 1.2 * back(sp)}) rotate(${-8 + 6 * smooth(sp)}deg)`;
+  $("stamp").style.opacity = t < T.slam ? "0" : String(smooth(sp * 3));
+  $("rule").style.opacity = String(smooth(ramp(t, T.slam + 0.35, T.slam + 0.8)));
+  $("logged").style.opacity = String(smooth(ramp(t, T.slam + 0.9, T.slam + 1.3)));
+  const sh = t >= T.slam && t < T.slam + 0.3 ? (1 - ramp(t, T.slam, T.slam + 0.3)) * 18 : 0;
+  $("shake").style.transform = `translate(${gx + (hash(frame + 3) - 0.5) * sh}px, ${(hash(frame + 5) - 0.5) * sh}px)`;
+  // the end card: next night's topic and the call to comment
+  $("endcard").style.opacity = String(smooth(ramp(t, T.end, T.end + 0.35)));
+}
+window.renderChat = renderChat;
+window.CHAT = { duration: T.total, cues: CUES, clash: CLASH.map(l => ({ who: l.who, text: l.text })) };
+renderChat(0);
+if (CAPTURE) window.chatReady = true;
+else {
+  let start = performance.now();
+  addEventListener("keydown", e => { if (e.code === "Space") start = performance.now(); });
+  const loop = () => { const t = (performance.now() - start) / 1000; renderChat(Math.min(t, T.total)); if (t > T.total + 1.5) start = performance.now(); requestAnimationFrame(loop); };
+  loop();
+}
+</script>
+</body>
+</html>
