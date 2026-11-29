@@ -60,10 +60,9 @@ def ffmpeg(*args: str) -> None:
 
 
 def post_text(ep: dict, n: int) -> str:
-    title = (ep.get("title") or "Night Shift").strip()
+    # One catchy series title for every episode; the night's topic goes in the description.
+    title = "I Gave 2 AIs the Night Shift to Get Me Funded"
     suffix = f" | Bots Episode {n} #shorts"
-    if len(title) + len(suffix) > 100:  # YouTube's title limit
-        title = title[: 99 - len(suffix)].rstrip() + "…"
     rules = "\n".join(f"- {r['rule']}" for r in ep.get("rules", [])[:3] if r.get("rule"))
     parts = [
         "TITLE",
